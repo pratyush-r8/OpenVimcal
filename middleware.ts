@@ -1,0 +1,36 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+// /slots is the owner's private picker: a browser password prompt with user SLOTS_USER
+// (default "owner") and password SLOTS_PASSWORD. Guests use /meet/<id>, which is public.
+function slotsAuthorized(req: NextRequest) {
+  const pass = process.env.SLOTS_PASSWORD;
+  if (!pass) return false;
+  const h = req.headers.get("authorization") || "";
+  if (!h.startsWith("Basic ")) return false;
+  const [user, ...rest] = atob(h.slice(6)).split(":");
+  return user === (process.env.SLOTS_USER || "owner") && rest.join(":") === pass;
+}
+
+// Changes to /slots must come from the /slots page itself, not a form on another site
+// riding on the browser's saved password.
+function sameSiteWrite(req: NextRequest) {
+  if (req.method === "GET" || req.method === "HEAD") return true;
+  const site = req.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") return false;
+  const origin = req.headers.get("origin");
+  if (origin && origin !== req.nextUrl.origin && new URL(origin).host !== req.headers.get("host")) return false;
+  // a cross-site <form> can only send form or text bodies, never JSON
+  if (req.method === "POST" || req.method === "PUT") return (req.headers.get("content-type") || "").includes("application/json");
+  return true;
+}
+
+export function middleware(req: NextRequest) {
+  if (!sameSiteWrite(req)) return new NextResponse("Forbidden", { status: 403 });
+  if (process.env.SLOTS_DEMO === "1" && process.env.NODE_ENV !== "production") return NextResponse.next();
+  if (slotsAuthorized(req)) return NextResponse.next();
+  return new NextResponse("Password needed", {
+    status: 401,
+    headers: { "WWW-Authenticate": 'Basic realm="slots", charset="UTF-8"', "cache-control": "no-store" },
+  });
+}
+export const config = { matcher: ["/slots/:path*", "/slots"] };
