@@ -4,7 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 // (default "owner") and password SLOTS_PASSWORD. Guests use /meet/<id>, which is public.
 function slotsAuthorized(req: NextRequest) {
   const pass = process.env.SLOTS_PASSWORD;
-  if (!pass) return false;
+  // no password, the example one, or a short one: stay locked
+  if (!pass || pass === "change-me" || pass.length < 12) return false;
   const h = req.headers.get("authorization") || "";
   if (!h.startsWith("Basic ")) return false;
   const [user, ...rest] = atob(h.slice(6)).split(":");

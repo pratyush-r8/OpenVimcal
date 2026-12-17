@@ -14,6 +14,15 @@ export function allow(key: string, max: number, windowMs: number, now = Date.now
   return ok;
 }
 
-export function clientIp(req: Request) {
-  return (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",")[0] || "local").trim();
+// Who is booking, for the rate limits. Visitors can send any header they like, so only trust one
+// your own setup sets:
+//   - on Vercel: x-real-ip (Vercel overwrites it)
+//   - SLOTS_TRUST_PROXY=<header>: e.g. cf-connecting-ip behind Cloudflare, x-real-ip behind nginx
+//     with "proxy_set_header X-Real-IP $remote_addr"
+//   - otherwise: the last x-forwarded-for entry, which your proxy (Caddy, nginx, Traefik) adds
+export function clientIp(req: Request, env: Record<string, string | undefined> = process.env) {
+  const h = (n: string) => req.headers.get(n) || "";
+  const trusted = env.SLOTS_TRUST_PROXY?.trim().toLowerCase() || (env.VERCEL ? "x-real-ip" : "");
+  const v = trusted && trusted !== "x-forwarded-for" ? h(trusted) : h("x-forwarded-for").split(",").pop() || "";
+  return v.trim() || "local";
 }

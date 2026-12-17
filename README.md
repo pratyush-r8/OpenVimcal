@@ -37,30 +37,95 @@ npm run demo
 
 Open http://localhost:3005/slots. Demo mode uses a made-up calendar and stores data in `tmp/`. It never runs in production.
 
-## Set it up for real
+## Set it up
 
-1. **Google OAuth client.** In Google Cloud Console: create a project, enable the **Google Calendar API**, set up the OAuth consent screen (add yourself as a test user), then create an **OAuth client ID** of type *Web application*. Add the redirect URI `https://<your-domain>/slots/oauth` (and `http://localhost:3000/slots/oauth` for local use).
-2. **Deploy to Vercel.** Import this repo as a new project.
-3. **Blob store.** In the Vercel project: Storage, create a **Blob** store and connect it. This adds `BLOB_READ_WRITE_TOKEN`.
-4. **Environment variables** (see `.env.example`):
-   - `SLOTS_OWNER_NAME`: your name, shown to guests
-   - `SLOTS_USER` and `SLOTS_PASSWORD`: your login for `/slots`
-   - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
-   - optional: `SLOTS_ORIGIN` (pins the OAuth redirect origin, e.g. `https://example.com`), `SLOTS_INTERNAL_DOMAINS`
-5. **Redeploy**, open `/slots`, log in, and click **Connect Google Calendar** once. The refresh token is kept in the Blob store under `slots/`.
+Two parts: a Google OAuth client (so the app can use your calendar), then a place to run it. About 15 minutes.
+
+### 1. Google OAuth client
+
+In [Google Cloud Console](https://console.cloud.google.com/):
+
+1. Create a project and enable the **Google Calendar API** (APIs & Services, Library).
+2. Set up the **OAuth consent screen** (Google Auth Platform, Branding and Audience):
+   - **Google Workspace account** (you@yourcompany.com): choose **Internal**. Done.
+   - **Personal Gmail**: choose **External**, then under Audience click **Publish app** so the status is **In production**. You do not need Google's verification to use it yourself.
+   - Do not leave an External app in **Testing**. Google expires its sign-ins after 7 days, and your booking links quietly stop working. (Even in production, a sign-in unused for 6 months expires: just click Connect again.)
+3. Under **Data access**, add the scope `.../auth/calendar.events` (plus `openid` and `email`). The app can see and create events on your calendars. It cannot read your email.
+4. Under **Clients**, create an **OAuth client ID** of type **Web application** with the redirect URI `https://<your-domain>/slots/oauth`. Add `http://localhost:3000/slots/oauth` too if you want to run it locally.
+5. Keep the client ID and client secret for the next step.
+
+With a personal Gmail app that is not verified, Google shows a "Google hasn't verified this app" screen when you connect. That's expected for an app you made yourself: click **Advanced**, then **Go to (your app)**.
+
+### 2a. Run it on Vercel (easiest)
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fpratyush-r8%2Fslots&env=SLOTS_OWNER_NAME,SLOTS_PASSWORD,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET&envDescription=Your%20name%2C%20a%20password%20for%20%2Fslots%2C%20and%20your%20Google%20OAuth%20client&envLink=https%3A%2F%2Fgithub.com%2Fpratyush-r8%2Fslots%23set-it-up&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
+
+The button copies this repo to your GitHub, asks for the settings below, and creates a private **Blob** store for your data. Doing it by hand instead: import the repo in Vercel, add a Blob store under Storage (it sets `BLOB_READ_WRITE_TOKEN`), and add the settings.
+
+### 2b. Run it on your own server (Docker)
+
+```bash
+cp .env.example .env
+```
+
+Fill in `.env`, then:
+
+```bash
+docker build -t slots . && docker run -d -p 127.0.0.1:3000:3000 -v slots-data:/data --env-file .env slots
+```
+
+Put it behind HTTPS (Caddy, nginx, Cloudflare Tunnel) at the domain you used in the redirect URI, and set `SLOTS_ORIGIN` to that address. The port is bound to 127.0.0.1 so visitors can only reach it through your proxy, which matters for the rate limits (see `SLOTS_TRUST_PROXY`). Without a Blob token, data is kept as JSON files in `/data` (or `SLOTS_DATA_DIR`). Run one copy only, and back up that folder: it holds your Google sign-in.
+
+Without Docker: `npm ci && npm run build && npm start`, with the settings in `.env.local`.
+
+### 3. Settings
+
+| Variable | Needed | What it is |
+| --- | --- | --- |
+| `SLOTS_OWNER_NAME` | yes | Your name, shown to guests and in default event titles |
+| `SLOTS_PASSWORD` | yes | Password for `/slots` (the browser asks for it). At least 12 characters: `/slots` stays locked until it is |
+| `SLOTS_USER` | no | Username for `/slots`, default `owner` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes | From step 1 |
+| `BLOB_READ_WRITE_TOKEN` | on Vercel | Set for you when you connect a Blob store |
+| `SLOTS_DATA_DIR` | no | Folder for the JSON files when there is no Blob store, default `./data` |
+| `SLOTS_ORIGIN` | self-hosted | Your public address, e.g. `https://cal.example.com`. Needed behind a proxy, and if you use www or several domains, so the Google redirect always matches |
+| `SLOTS_TRUST_PROXY` | no | Header holding the visitor's real IP, for the booking rate limits. `cf-connecting-ip` behind Cloudflare, `x-real-ip` if your nginx sets it. Default: the last `x-forwarded-for` entry (Caddy, nginx, Traefik add it). Ignored on Vercel |
+| `SLOTS_INTERNAL_DOMAINS` | no | Extra company email domains for "only hide meetings with outside people" |
+
+### 4. Connect your calendar
+
+Open `https://<your-domain>/slots`, log in, and click **Connect Google Calendar** once. If Google says the client secret is invalid, open `/slots/api/check`: it shows the length and last 4 characters of the keys the app actually sees, which catches pasting mistakes.
+
+## Good to know
+
+- **One person per install.** Each copy serves one calendar owner. A team would run one copy each.
+- **Rate limits** on public booking (per visitor, per email, and per guest email) are kept in memory. That's fine on one server. On Vercel each instance counts on its own, so the limits are looser there.
+- **Bookings can only come from the booking page.** Other websites can't make their visitors' browsers book on your calendar.
+- **Known gap:** two different links offering the same time (say, your personal link and a one-off link) can both be booked if two people click within a second or two. Holds and your calendar normally prevent this; a fix is welcome.
+- **Guests' details** (name, email, note) are stored with the offer and sent to Google as the invite. Nothing goes anywhere else: no analytics, no third parties.
 
 ## How it's built
 
 - Next.js 14 App Router, TypeScript, CSS modules. No UI or Google client libraries: Calendar calls are plain `fetch`.
-- Storage: private Vercel Blob objects under `slots/` (offers, personal link settings, the Google token), written with ETag checks so two bookings can't take the same time.
+- Storage: private Vercel Blob objects under `slots/`, or JSON files on disk when self-hosted (offers, personal link settings, the Google token). Writes are checked so two bookings can't take the same time.
 - `middleware.ts` puts a browser password prompt on `/slots` and only accepts same-site JSON for changes there.
 
 ```
 lib/slots/       google.ts (Calendar API), offers.ts (links and times), personal.ts (personal link),
-                 find.ts (Find times), store.ts (Blob storage), limit.ts (rate limits), config.ts
+                 find.ts (Find times), store.ts (Blob or file storage), limit.ts (rate limits), config.ts
 app/slots/       the picker (Picker.tsx, PersonalPanel.tsx) and its owner-only API
 app/meet/[id]/   the guest booking page
 app/api/meet/    the public booking API
 ```
 
 To use different storage (a database, KV, files), replace the four functions in `lib/slots/store.ts`.
+
+## Tests
+
+```bash
+npm test
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -2,7 +2,7 @@
 // for when a guest replies by email instead of using the link (Vimcal: click a Hold block).
 //   POST { id, start, name, email }  -> invite with a Meet link, other holds cleared
 import { createEvent, deleteEvent } from "../../../../../lib/slots/google";
-import type { Booking, Offer } from "../../../../../lib/slots/offers";
+import { MAX_GUESTS, parseGuests, type Booking, type Offer } from "../../../../../lib/slots/offers";
 import { readJSON, updateJSON } from "../../../../../lib/slots/store";
 
 export const runtime = "nodejs";
@@ -15,9 +15,13 @@ export async function POST(req: Request) {
   const id = String(b.id || "");
   if (!/^[a-z0-9-]{3,32}$/.test(id)) return new Response("Not found", { status: 404 });
   const name = String(b.name || "").trim().slice(0, 80);
-  const email = String(b.email || "").trim().slice(0, 120);
+  // "a@x.com, b@y.com": the first is the person, the rest are guests on the same invite
+  const [email = "", ...rest] = String(b.email || "").split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
   if (!name) return new Response("Add their name", { status: 400 });
-  if (!EMAIL.test(email)) return new Response("Add a valid email", { status: 400 });
+  if (!EMAIL.test(email) || email.length > 120) return new Response("Add a valid email", { status: 400 });
+  const guests = parseGuests(rest, email);
+  if (!guests) return new Response("One of the emails doesn't look right", { status: 400 });
+  if (guests.length > MAX_GUESTS) return new Response(`Up to ${MAX_GUESTS} extra emails`, { status: 400 });
 
   const cur = await readJSON<Offer>(`offers/${id}.json`);
   if (!cur) return new Response("Not found", { status: 404 });
@@ -35,11 +39,11 @@ export async function POST(req: Request) {
   try {
     ev = await createEvent(
       {
-        summary: o.title.replace(/\{name\}/g, name),
+        summary: o.title.replace(/\{name\}/g, () => name),
         description: `Confirmed from a held time on ${new URL(req.url).host}.`,
         start: { dateTime: start, timeZone: o.ownerTz },
         end: { dateTime: end, timeZone: o.ownerTz },
-        attendees: [{ email, displayName: name }],
+        attendees: [{ email, displayName: name }, ...guests.map((g) => ({ email: g }))],
         guestsCanModify: false,
         extendedProperties: { private: { slotsOffer: id } },
       },
@@ -49,7 +53,7 @@ export async function POST(req: Request) {
     return new Response(`Could not create the invite: ${(e as Error).message}`, { status: 502 });
   }
 
-  const booking: Booking = { name, email, start, end, eventId: ev.id, meet: ev.hangoutLink, at: `${new Date().toISOString()}#${Math.random().toString(36).slice(2, 8)}` };
+  const booking: Booking = { name, email, guests: guests.length ? guests : undefined, start, end, eventId: ev.id, meet: ev.hangoutLink, at: `${new Date().toISOString()}#${Math.random().toString(36).slice(2, 8)}` };
   const clear: string[] = [];
   await updateJSON<Offer>(`offers/${id}.json`, (x) => {
     clear.length = 0;

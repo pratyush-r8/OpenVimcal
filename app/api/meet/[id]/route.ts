@@ -3,7 +3,7 @@
 //   POST /api/meet/<id>  -> { start, name, email, note } books it on the owner's calendar with a Meet link
 // <id> is either a one-off offer id or the personal link's slug.
 import { calendarState, createEvent, deleteEvent } from "../../../../lib/slots/google";
-import { activeBookings, availableStarts, type Booking, type Offer, type PublicOffer } from "../../../../lib/slots/offers";
+import { activeBookings, availableStarts, type Booking, type Offer, type PublicOffer, MAX_GUESTS, parseGuests } from "../../../../lib/slots/offers";
 import { dayKeyIn, fullDays, withBuffers, workingWindows, type Personal } from "../../../../lib/slots/personal";
 import { allow, clientIp } from "../../../../lib/slots/limit";
 import { readJSON, updateJSON, type Stored } from "../../../../lib/slots/store";
@@ -17,8 +17,8 @@ const EMAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+$/;
 const MAX_MULTI = 20;
 const MAX_PER_EMAIL = 2; // upcoming bookings one email can hold on one link
 // Names and notes end up in a Google invite sent from the owner's account: no links in them.
-const URLISH = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|co|ly|xyz|info|link|site|app|me|ru|top|click)\b)/i;
-const stripLinks = (t: string) => t.replace(/\S*(https?:\/\/|www\.)\S*/gi, "[link removed]");
+const URLISH = /(https?:\/\/|www\.|@|\b[\w-]+\.[a-z]{2,}\b)/;
+const stripLinks = (t: string) => t.replace(/\S*(https?:\/\/|www\.)\S*|\S*\b[\w-]+\.[a-z]{2,}\b\S*/g, "[link removed]");
 const tooMany = () => Response.json({ error: "Too many tries. Please wait a few minutes." }, { status: 429 });
 const noStore = { "cache-control": "no-store" };
 
@@ -89,9 +89,14 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 }
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
+  // Only the booking page itself may book: another site can't make visitors' browsers do it.
+  const site = req.headers.get("sec-fetch-site");
+  if ((site && site !== "same-origin" && site !== "none") || !(req.headers.get("content-type") || "").includes("application/json")) {
+    return Response.json({ error: "Please book from the booking page." }, { status: 403 });
+  }
   const ip = clientIp(req);
   if (!allow(`post:${ip}`, 6, 10 * 60000) || !allow(`postday:${ip}`, 15, 86400000)) return tooMany();
-  const b = ((await req.json().catch(() => null)) || {}) as { start?: string; name?: string; email?: string; note?: string };
+  const b = ((await req.json().catch(() => null)) || {}) as { start?: string; name?: string; email?: string; note?: string; guests?: unknown };
   const name = String(b.name || "").trim().slice(0, 80);
   const email = String(b.email || "").trim().slice(0, 120);
   const note = stripLinks(String(b.note || "").trim().slice(0, 1000));
@@ -99,6 +104,11 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (URLISH.test(name)) return Response.json({ error: "Please use just your name." }, { status: 400 });
   if (!EMAIL.test(email)) return Response.json({ error: "Please add a valid email." }, { status: 400 });
   if (!allow(`email:${email.toLowerCase()}`, 4, 86400000)) return tooMany();
+  const guests = parseGuests(b.guests, email);
+  if (!guests) return Response.json({ error: "One of the guest emails doesn't look right." }, { status: 400 });
+  if (guests.length > MAX_GUESTS) return Response.json({ error: `You can add up to ${MAX_GUESTS} guests.` }, { status: 400 });
+  // the same per-day cap for every guest, so the link can't be used to spam someone with invites
+  if (guests.some((g) => !allow(`email:${g}`, 4, 86400000))) return tooMany();
 
   const src = await load(params.id);
   if (!src) return new Response("Not found", { status: 404 });
@@ -122,7 +132,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const end = new Date(Date.parse(start) + i.duration * 60000).toISOString();
 
   // Reserve first, re-checking against the latest saved copy, so two people can't grab the same time.
-  const booking: Booking = { name, email, note: note || undefined, start, end, eventId: "", at: `${new Date().toISOString()}#${Math.random().toString(36).slice(2, 8)}` };
+  const booking: Booking = { name, email, guests: guests.length ? guests : undefined, note: note || undefined, start, end, eventId: "", at: `${new Date().toISOString()}#${Math.random().toString(36).slice(2, 8)}` };
   const s0 = Date.parse(start), e0 = Date.parse(end);
   let saved: unknown;
   try {
@@ -150,11 +160,11 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   try {
     ev = await createEvent(
       {
-        summary: i.title.replace(/\{name\}/g, name),
-        description: [`Booked by ${name} (${email}) through ${new URL(req.url).host}.`, note ? `\nNote: ${note}` : ""].join(""),
+        summary: i.title.replace(/\{name\}/g, () => name),
+        description: [`Booked by ${name} (${email}) through ${new URL(req.url).host}.`, guests.length ? `\nGuests: ${guests.join(", ")}` : "", note ? `\nNote: ${note}` : ""].join(""),
         start: { dateTime: start, timeZone: i.tz },
         end: { dateTime: end, timeZone: i.tz },
-        attendees: [{ email, displayName: name }],
+        attendees: [{ email, displayName: name }, ...guests.map((g) => ({ email: g }))],
         guestsCanModify: false,
         extendedProperties: { private: { slotsOffer: params.id } },
       },

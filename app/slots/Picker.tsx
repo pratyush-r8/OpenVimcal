@@ -548,8 +548,8 @@ export default function Picker({ googleReady, defaultTitle }: { googleReady: boo
               </select>
               <label className={s.label}>Their name</label>
               <input className={s.text} required value={confirm.name} onChange={(e) => setConfirm({ ...confirm, name: e.target.value })} autoFocus />
-              <label className={s.label}>Their email</label>
-              <input className={s.text} required type="email" value={confirm.email} onChange={(e) => setConfirm({ ...confirm, email: e.target.value })} />
+              <label className={s.label}>Their email. To invite more people, separate emails with commas</label>
+              <input className={s.text} required value={confirm.email} onChange={(e) => setConfirm({ ...confirm, email: e.target.value })} />
               <div className={s.actions}>
                 <button className={s.primary} disabled={confirming}>
                   {confirming ? "Booking…" : "Book and send invite"}
@@ -718,7 +718,7 @@ export default function Picker({ googleReady, defaultTitle }: { googleReady: boo
                 </div>
                 {o.bookings.map((b, i) => (
                   <div key={`${b.at}${i}`} className={`${s.booking} ${b.gone ? s.gone : ""}`}>
-                    {b.name} ({b.email}), {fmtDay(b.start, myTz)} {fmtRange(b.start, b.end, myTz)}
+                    {b.name} ({b.email}{b.guests?.length ? ` + ${b.guests.length} guest${b.guests.length > 1 ? "s" : ""}` : ""}), {fmtDay(b.start, myTz)} {fmtRange(b.start, b.end, myTz)}
                     {b.gone && <span className={s.goneNote}> · removed from your calendar</span>}
                   </div>
                 ))}

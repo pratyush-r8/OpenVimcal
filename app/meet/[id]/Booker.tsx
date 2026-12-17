@@ -15,6 +15,8 @@ export default function Booker({ id, ownerName }: { id: string; ownerName: strin
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
+  const [guests, setGuests] = useState("");
+  const [showGuests, setShowGuests] = useState(false);
   const [sending, setSending] = useState(false);
   const [formErr, setFormErr] = useState("");
   const [done, setDone] = useState<Done | null>(null);
@@ -72,7 +74,7 @@ export default function Booker({ id, ownerName }: { id: string; ownerName: strin
       const r = await fetch(`/api/meet/${id}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ start: pick, name, email, note, tz }),
+        body: JSON.stringify({ start: pick, name, email, note, tz, guests }),
       });
       const j = await r.json().catch(() => ({ error: "Something went wrong." }));
       if (!r.ok) {
@@ -90,6 +92,7 @@ export default function Booker({ id, ownerName }: { id: string; ownerName: strin
   }
 
   const dur = offer ? offer.duration * 60000 : 0;
+  const guestCount = new Set(guests.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => x && x !== email.trim().toLowerCase())).size;
 
   if (done) {
     return (
@@ -107,7 +110,10 @@ export default function Booker({ id, ownerName }: { id: string; ownerName: strin
               Google Meet: <a href={done.meet}>{done.meet.replace("https://", "")}</a>
             </p>
           )}
-          <p className={s.sub}>A calendar invite is on its way to {email}.</p>
+          <p className={s.sub}>
+            A calendar invite is on its way to {email}
+            {guestCount ? ` and ${guestCount} guest${guestCount > 1 ? "s" : ""}` : ""}.
+          </p>
         </div>
       </main>
     );
@@ -186,6 +192,22 @@ export default function Booker({ id, ownerName }: { id: string; ownerName: strin
                       </div>
                       <input required placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
                       <input required type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                      {showGuests ? (
+                        <>
+                          <input
+                            placeholder="anna@company.com, ben@company.com"
+                            value={guests}
+                            onChange={(e) => setGuests(e.target.value)}
+                            autoFocus
+                            aria-label="Guest emails, separated by commas"
+                          />
+                          <div className={s.guestHint}>Add several people by separating their emails with commas (up to 5).</div>
+                        </>
+                      ) : (
+                        <button type="button" className={s.addGuests} onClick={() => setShowGuests(true)}>
+                          + Add guests (separate emails with commas)
+                        </button>
+                      )}
                       <textarea placeholder="Anything to share before the call? (optional)" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
                       {formErr && <div className={s.err}>{formErr}</div>}
                       <button className={s.confirm} disabled={sending}>

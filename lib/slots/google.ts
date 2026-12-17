@@ -245,7 +245,7 @@ function demoEvents(timeMin: string, timeMax: string): CalEvent[] {
   const out: CalEvent[] = [];
   const day0 = new Date(timeMin);
   day0.setHours(0, 0, 0, 0);
-  const names = ["Team standup", "Investor call", "1:1 with Sid", "Design review", "Lunch", "Focus time"];
+  const names = ["Team standup", "Investor call", "1:1 with Alex", "Design review", "Lunch", "Focus time"];
   for (let d = new Date(day0); d < new Date(timeMax); d.setDate(d.getDate() + 1)) {
     const dow = d.getDay();
     if (dow === 0 || dow === 6) continue;

@@ -4,6 +4,7 @@ export type Window = { start: string; end: string }; // ISO instants
 export type Booking = {
   name: string;
   email: string;
+  guests?: string[]; // extra people on the same invite
   note?: string;
   start: string;
   end: string;
@@ -323,4 +324,13 @@ export function zoneGutter(day: number, tz: string): string[] {
     prevKey = key;
   }
   return out;
+}
+
+export const MAX_GUESTS = 5;
+const GUEST_EMAIL = /^[^\s@<>(),;]+@[^\s@<>(),;]+\.[^\s@<>(),;]+$/;
+/** "a@x.com, b@y.com" (or an array) -> unique valid emails, minus the main one. null if any is invalid. */
+export function parseGuests(raw: unknown, main: string): string[] | null {
+  const list = (Array.isArray(raw) ? raw.map(String) : String(raw || "").split(/[\s,;]+/)).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (list.some((x) => x.length > 120 || !GUEST_EMAIL.test(x))) return null;
+  return Array.from(new Set(list)).filter((x) => x !== main.trim().toLowerCase());
 }
