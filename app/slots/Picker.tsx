@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import DemoBanner from "../../components/DemoBanner";
 import { findTimes, workdays } from "../../lib/slots/find";
 import { defaultHoldTitle, EVENT_COLORS, fmtDay, fmtDuration, fmtRange, fmtTime, mergeWindows, offerHtml, offerText, tzAbbr, zoneGutter, type Conflicts, type Offer, type Window } from "../../lib/slots/offers";
 import PersonalPanel from "./PersonalPanel";
@@ -74,7 +75,7 @@ function lanes<T extends { a: number; b: number }>(items: T[]) {
   return out;
 }
 
-export default function Picker({ googleReady, defaultTitle }: { googleReady: boolean; defaultTitle: string }) {
+export default function Picker({ googleReady, defaultTitle, demo = false }: { googleReady: boolean; defaultTitle: string; demo?: boolean }) {
   const myTz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   const [week, setWeek] = useState(() => mondayOf(new Date()));
   const [events, setEvents] = useState<CalEvent[]>([]);
@@ -382,8 +383,9 @@ export default function Picker({ googleReady, defaultTitle }: { googleReady: boo
 
   return (
     <div className={s.app}>
+      {demo && <DemoBanner />}
       <header className={s.top}>
-        <div className={s.brand}>Slots</div>
+        <div className={s.brand}>OpenVimcal</div>
         <div className={s.nav}>
           <button onClick={() => setWeek(mondayOf(new Date()))}>Today</button>
           <button aria-label="Previous week" onClick={() => setWeek((w) => addDays(w, -7))}>‹</button>

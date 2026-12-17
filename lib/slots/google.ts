@@ -1,7 +1,9 @@
 // Google Calendar access for the slots tool, with plain fetch (no googleapis package).
 // One owner account. The refresh token is saved in private storage by /slots/oauth.
 // Env: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET. Local demo (SLOTS_DEMO=1) fakes a calendar.
-import { readJSON, writeJSON } from "./store";
+import { listKeys, readJSON, writeJSON } from "./store";
+import { defaultHoldTitle, type Offer } from "./offers";
+import { zonedTime } from "./personal";
 
 const DEMO = process.env.SLOTS_DEMO === "1";
 const API = "https://www.googleapis.com/calendar/v3";
@@ -128,8 +130,8 @@ async function gcal(pathAndQuery: string, init: RequestInit = {}) {
 }
 
 /** Events on the primary calendar between two instants. */
-export async function listEvents(timeMin: string, timeMax: string): Promise<CalEvent[]> {
-  if (DEMO) return demoEvents(timeMin, timeMax);
+export async function listEvents(timeMin: string, timeMax: string, demoViewer?: string): Promise<CalEvent[]> {
+  if (DEMO) return demoEvents(timeMin, timeMax, demoViewer);
   const out: CalEvent[] = [];
   let pageToken: string | undefined;
   do {
@@ -203,10 +205,15 @@ export async function markGone(bookings: { start: string; end: string; eventId: 
   } catch {}
 }
 
-export async function createEvent(body: Record<string, unknown>, opts: { meet: boolean; notify: boolean }) {
+export async function createEvent(body: Record<string, unknown>, opts: { meet: boolean; notify: boolean; demoOwner?: string }) {
   if (DEMO) {
     const id = "demo" + Math.random().toString(36).slice(2, 8);
-    demoStore.push({ id, body });
+    // hosted demo: remember which visitor's link this belongs to, so only they see it on their grid
+    let owner = opts.demoOwner;
+    const offerId = (body.extendedProperties as { private?: { slotsOffer?: string } } | undefined)?.private?.slotsOffer;
+    if (owner === undefined && offerId) owner = (await readJSON<{ demoOwner?: string }>(`offers/${offerId}.json`))?.data.demoOwner;
+    demoStore.push({ id, body, owner });
+    if (demoStore.length > 500) demoStore.splice(0, demoStore.length - 500);
     return { id, hangoutLink: opts.meet ? "https://meet.google.com/demo-demo-demo" : undefined, htmlLink: "#" };
   }
   const q = new URLSearchParams({ sendUpdates: opts.notify ? "all" : "none", conferenceDataVersion: "1" });
@@ -238,10 +245,10 @@ export async function deleteEvent(id: string) {
 }
 
 // ---------- demo calendar ----------
-const g = globalThis as unknown as { __slotsDemo?: { id: string; body: Record<string, unknown> }[] };
+const g = globalThis as unknown as { __slotsDemo?: { id: string; body: Record<string, unknown>; owner?: string }[] };
 const demoStore = (g.__slotsDemo ||= []);
 
-function demoEvents(timeMin: string, timeMax: string): CalEvent[] {
+async function demoEvents(timeMin: string, timeMax: string, viewer?: string): Promise<CalEvent[]> {
   const out: CalEvent[] = [];
   const day0 = new Date(timeMin);
   day0.setHours(0, 0, 0, 0);
@@ -251,14 +258,30 @@ function demoEvents(timeMin: string, timeMax: string): CalEvent[] {
     if (dow === 0 || dow === 6) continue;
     const seed = d.getDate();
     const add = (h: number, m: number, mins: number, title: string, busy = true) => {
-      const s = new Date(d);
-      s.setHours(h, m, 0, 0);
+      // SLOTS_DEMO_TZ pins the fake workday to one zone (the hosted demo's server runs in UTC)
+      const tz = process.env.SLOTS_DEMO_TZ;
+      const s = tz ? new Date(zonedTime(tz, d.getFullYear(), d.getMonth() + 1, d.getDate(), h, m)) : new Date(d);
+      if (!tz) s.setHours(h, m, 0, 0);
       out.push({ id: `d${s.getTime()}${title.length}`, title, start: s.toISOString(), end: new Date(s.getTime() + mins * 60000).toISOString(), allDay: false, busy, external: title === "Investor call" });
     };
     add(9, 30, 30, names[0]);
     add(11 + (seed % 3), 0, 60, names[1 + (seed % 3)]);
     add(13, 0, 60, names[4], seed % 2 === 0);
     if (seed % 2) add(16, 0, 90, names[5]);
+  }
+  if (process.env.SLOTS_PUBLIC_DEMO === "1") {
+    // hosted demo: several server copies, so build this visitor's bookings and holds from storage
+    if (!viewer) return out.filter((e) => e.end > timeMin && e.start < timeMax);
+    const offers = (await Promise.all((await listKeys("offers/")).map((k) => readJSON<Offer>(k)))).flatMap((r) => (r && r.data.demoOwner === viewer ? [r.data] : []));
+    for (const o of offers) {
+      for (const b of o.bookings) {
+        out.push({ id: b.eventId, title: o.title.replace(/\{name\}/g, () => b.name), start: b.start, end: b.end, allDay: false, busy: true, external: true });
+      }
+      if (o.holds && o.status === "open") {
+        o.windows.forEach((w, i) => out.push({ id: `hold-${o.id}-${i}`, title: o.holdTitle || defaultHoldTitle(o.title), start: w.start, end: w.end, allDay: false, busy: true, holdFor: o.id, color: o.holdColor }));
+      }
+    }
+    return out.filter((e) => e.end > timeMin && e.start < timeMax);
   }
   for (const e of demoStore) {
     const b = e.body as { summary?: string; colorId?: string; attendees?: unknown[]; start: { dateTime: string }; end: { dateTime: string }; extendedProperties?: { private?: { slotsHold?: string } } };

@@ -1,7 +1,7 @@
-# Self-host Slots on any machine with Docker. Data (offers, settings, your Google token) is kept
-# in /data, so mount a volume there:
-#   docker build -t slots .
-#   docker run -d -p 3000:3000 -v slots-data:/data --env-file .env slots
+# Self-host OpenVimcal on any machine with Docker. Data (offers, settings, your Google token) is kept
+# in /data, so mount a volume there, and put it behind an HTTPS proxy (see README):
+#   docker build -t openvimcal .
+#   docker run -d -p 127.0.0.1:3000:3000 -v openvimcal-data:/data --env-file .env openvimcal
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

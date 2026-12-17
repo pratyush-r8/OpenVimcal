@@ -12,7 +12,8 @@ export async function GET(req: Request) {
   if (!conn.connected) return Response.json({ connected: false, events: [] });
   if (!start || !end) return new Response("start and end needed", { status: 400 });
   try {
-    const events = await listEvents(start, end);
+    const demoViewer = /(?:^|;\s*)demo_id=([\w-]+)/.exec(req.headers.get("cookie") || "")?.[1] || "";
+    const events = await listEvents(start, end, demoViewer);
     return Response.json({ connected: true, email: conn.email, events }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     return Response.json({ connected: true, email: conn.email, events: [], error: (e as Error).message }, { status: 502 });

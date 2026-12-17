@@ -3,18 +3,21 @@
 //   - Vercel Blob (private, under slots/) when BLOB_READ_WRITE_TOKEN is set. Use this on Vercel.
 //   - Plain JSON files in SLOTS_DATA_DIR (default ./data) otherwise. Use this on your own server or
 //     in Docker. One running process only: the write lock lives in memory.
-// The local demo (SLOTS_DEMO=1) always uses files in tmp/slots-demo so it never touches real data.
+// The demo (SLOTS_DEMO=1) never touches real data: files in tmp/slots-demo, or, for a hosted demo
+// with its own Blob store, blobs under demo/ instead of slots/.
 import { get, put, list, del, BlobPreconditionFailedError } from "@vercel/blob";
 import { promises as fs } from "fs";
 import path from "path";
 
 const DEMO = process.env.SLOTS_DEMO === "1";
-const FILES = DEMO || process.env.SLOTS_STORAGE === "files" || !process.env.BLOB_READ_WRITE_TOKEN;
+const HAS_BLOB = !!process.env.BLOB_READ_WRITE_TOKEN;
+const FILES = DEMO ? !(HAS_BLOB && process.env.VERCEL) : process.env.SLOTS_STORAGE === "files" || !HAS_BLOB;
 const DIR = DEMO ? path.join(process.cwd(), "tmp", "slots-demo") : path.resolve(process.env.SLOTS_DATA_DIR || path.join(process.cwd(), "data"));
+const PREFIX = DEMO ? "demo/" : "slots/";
 
 // Vercel's disk is read-only and wiped between requests: refuse to "save" there and say why.
 function checkFiles() {
-  if (process.env.VERCEL && !DEMO) throw new Error("No storage: connect a Vercel Blob store to this project (it sets BLOB_READ_WRITE_TOKEN), then redeploy.");
+  if (process.env.VERCEL) throw new Error("No storage: connect a Vercel Blob store to this project (it sets BLOB_READ_WRITE_TOKEN), then redeploy.");
 }
 
 export type Stored<T> = { data: T; etag?: string };
@@ -29,7 +32,7 @@ export async function readJSON<T>(key: string): Promise<Stored<T> | null> {
       return null;
     }
   }
-  const res = await get(`slots/${key}`, { access: "private", useCache: false });
+  const res = await get(`${PREFIX}${key}`, { access: "private", useCache: false });
   if (!res || res.statusCode !== 200) return null;
   return { data: JSON.parse(await new Response(res.stream).text()) as T, etag: res.blob.etag };
 }
@@ -54,7 +57,7 @@ export async function writeJSON(key: string, data: unknown, ifMatch?: string): P
     });
   }
   try {
-    await put(`slots/${key}`, text, {
+    await put(`${PREFIX}${key}`, text, {
       access: "private",
       contentType: "application/json",
       addRandomSuffix: false,
@@ -104,8 +107,8 @@ export async function listKeys(prefix: string): Promise<string[]> {
   const out: string[] = [];
   let cursor: string | undefined;
   do {
-    const page = await list({ prefix: `slots/${prefix}`, cursor, limit: 1000 });
-    out.push(...page.blobs.map((b) => b.pathname.slice("slots/".length)));
+    const page = await list({ prefix: `${PREFIX}${prefix}`, cursor, limit: 1000 });
+    out.push(...page.blobs.map((b) => b.pathname.slice(PREFIX.length)));
     cursor = page.hasMore ? page.cursor : undefined;
   } while (cursor);
   return out;
@@ -117,7 +120,7 @@ export async function removeKey(key: string) {
     await fs.rm(path.join(DIR, key.replace(/\//g, "__")), { force: true });
     return;
   }
-  await del(`slots/${key}`);
+  await del(`${PREFIX}${key}`);
 }
 
 function hash(s: string) {

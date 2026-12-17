@@ -49,6 +49,7 @@ export function defaultHoldTitle(title: string) {
 
 export type Offer = {
   id: string;
+  demoOwner?: string; // hosted demo only: which visitor made it
   createdAt: string;
   title: string; // event title, e.g. "Sam <> {name}"
   duration: number; // minutes

@@ -27,7 +27,12 @@ function sameSiteWrite(req: NextRequest) {
 
 export function middleware(req: NextRequest) {
   if (!sameSiteWrite(req)) return new NextResponse("Forbidden", { status: 403 });
-  if (process.env.SLOTS_DEMO === "1" && process.env.NODE_ENV !== "production") return NextResponse.next();
+  // the demo has a fake calendar: open locally, and in production only with SLOTS_PUBLIC_DEMO=1
+  if (process.env.SLOTS_DEMO === "1" && (process.env.NODE_ENV !== "production" || process.env.SLOTS_PUBLIC_DEMO === "1")) {
+    const res = NextResponse.next();
+    if (!req.cookies.get("demo_id")) res.cookies.set("demo_id", crypto.randomUUID(), { httpOnly: true, sameSite: "lax", path: "/", maxAge: 86400 * 30 });
+    return res;
+  }
   if (slotsAuthorized(req)) return NextResponse.next();
   return new NextResponse("Password needed", {
     status: 401,

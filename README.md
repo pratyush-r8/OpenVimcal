@@ -1,8 +1,42 @@
 # OpenVimcal
 
-A small, self-hosted, Vimcal-style availability picker on top of Google Calendar. An independent open-source project, not affiliated with or endorsed by Vimcal.
+**Paste your free times straight into any email. Guests click one and it's booked.**
 
-You drag free times on a week grid, copy a short text plus a booking link, and send it. The other person opens `/meet/<id>`, picks a time, and gets a Google Calendar invite with a Meet link. No accounts, no third-party scheduling service: just a Next.js app, your Google Calendar, and a Vercel Blob store.
+A self-hosted, open-source take on Vimcal's "share availability" flow, on top of your own Google Calendar. One small Next.js app. No accounts, no subscription, no scheduling company in the middle.
+
+[**Try the live demo**](https://openvimcal-demo.vercel.app/slots) (fake calendar, nothing is sent) · [Deploy your own](#set-it-up) · [MIT license](LICENSE)
+
+[![CI](https://github.com/pratyush-r8/OpenVimcal/actions/workflows/ci.yml/badge.svg)](https://github.com/pratyush-r8/OpenVimcal/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0d7c66.svg)](LICENSE)
+
+![Drag free times, copy, paste into an email, guest books](docs/demo.gif)
+
+## Why
+
+Calendly-style links make the other person do the work: open a page, scan a month, pick. Writing times out by hand is worse, and you double-book yourself while they reply. (Cal.com is great if you want a full booking-page product. This is the other approach: the times sit inside your own message.)
+
+OpenVimcal does it the way the fastest people already do it:
+
+1. **Drag** a few free blocks on your week (or click **Fill in my free times**).
+2. **Copy** and paste into your email or chat:
+
+   ```
+   Do any of these times (EST) work for a 30 min call? If it's easier, you can pick one here to book:
+   https://cal.you.com/meet/x7k2p9
+
+   Mon, Jan 4:
+     • 10am - 12pm
+
+   Tue, Jan 5:
+     • 2pm - 4pm
+   ```
+
+   In email, each time range is a link to the booking page showing just those times.
+3. The guest **clicks**, and gets a Google Calendar invite with a Meet link. Your calendar is checked again when they click, so a time that filled up in the meantime can't be booked.
+
+It runs on your own Vercel account or server, with your own Google keys. Your calendar data never touches anyone else's servers.
+
+*An independent open-source project, not affiliated with or endorsed by Vimcal.*
 
 ## What it does
 
@@ -12,7 +46,7 @@ You drag free times on a week grid, copy a short text plus a booking link, and s
 - Meeting length (15 min to 1.5 h) and an editable event title (`{name}` becomes the guest's name).
 - **Copy text** puts a plain list of times on the clipboard, plus HTML where each time is a link straight to that slot. **Copy link** gives just the booking link.
 - **Find times** fills your free gaps on the next 3, 5 or 10 workdays between the hours you choose.
-- **Holds**: optionally put "hold" events on your calendar for the offered times, with your own title and color. They are removed once the guest books. Click a hold to book it yourself.
+- **Holds**: optionally put "hold" events on your calendar for the offered times, with your own title and color. On a single-use link they are removed once the guest books. Click a hold to book it yourself.
 - **Conflict mode** per link: check your calendar, ignore it, or only count meetings that have outside guests (internal domains are your own plus `SLOTS_INTERNAL_DOMAINS`).
 - **Time zones**: up to 6. Extra zones get their own hour column on the grid; click a zone chip to lead the text with it.
 - **Sent**: every link you made, its status and bookings, with View (show it on the grid), Reuse times, Copy link and Open.
@@ -35,7 +69,7 @@ npm install
 npm run demo
 ```
 
-Open http://localhost:3005/slots. Demo mode uses a made-up calendar and stores data in `tmp/`. It never runs in production.
+Open http://localhost:3005/slots. Demo mode uses a made-up calendar and stores data in `tmp/`. It only runs in production if you also set `SLOTS_PUBLIC_DEMO=1`, which is how the [hosted demo](https://openvimcal-demo.vercel.app/slots) works.
 
 ## Set it up
 
@@ -71,7 +105,7 @@ cp .env.example .env
 Fill in `.env`, then:
 
 ```bash
-docker build -t slots . && docker run -d -p 127.0.0.1:3000:3000 -v slots-data:/data --env-file .env slots
+docker build -t openvimcal . && docker run -d -p 127.0.0.1:3000:3000 -v openvimcal-data:/data --env-file .env openvimcal
 ```
 
 Put it behind HTTPS (Caddy, nginx, Cloudflare Tunnel) at the domain you used in the redirect URI, and set `SLOTS_ORIGIN` to that address. The port is bound to 127.0.0.1 so visitors can only reach it through your proxy, which matters for the rate limits (see `SLOTS_TRUST_PROXY`). Without a Blob token, data is kept as JSON files in `/data` (or `SLOTS_DATA_DIR`). Run one copy only, and back up that folder: it holds your Google sign-in.
@@ -125,6 +159,10 @@ To use different storage (a database, KV, files), replace the four functions in 
 ```bash
 npm test
 ```
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md); issues labeled [good first issue](https://github.com/pratyush-r8/OpenVimcal/labels/good%20first%20issue) are a good place to start. Security problems: see [SECURITY.md](SECURITY.md).
 
 ## License
 
