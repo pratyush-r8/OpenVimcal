@@ -17,8 +17,8 @@ const EMAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+$/;
 const MAX_MULTI = 20;
 const MAX_PER_EMAIL = 2; // upcoming bookings one email can hold on one link
 // Names and notes end up in a Google invite sent from the owner's account: no links in them.
-const URLISH = /(https?:\/\/|www\.|@|\b[\w-]+\.[a-z]{2,}\b)/;
-const stripLinks = (t: string) => t.replace(/\S*(https?:\/\/|www\.)\S*|\S*\b[\w-]+\.[a-z]{2,}\b\S*/g, "[link removed]");
+const URLISH = /(https?:\/\/|www\.|@|\b[\w-]+\.[a-z]{2,}\b)/i;
+const stripLinks = (t: string) => t.replace(/\S*(https?:\/\/|www\.)\S*|\S*\b[\w-]+\.[a-z]{2,}\b\S*/gi, "[link removed]");
 const tooMany = () => Response.json({ error: "Too many tries. Please wait a few minutes." }, { status: 429 });
 const noStore = { "cache-control": "no-store" };
 

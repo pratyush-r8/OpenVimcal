@@ -1,6 +1,6 @@
-# Slots
+# OpenVimcal
 
-A small, self-hosted, Vimcal-style availability picker on top of Google Calendar.
+A small, self-hosted, Vimcal-style availability picker on top of Google Calendar. An independent open-source project, not affiliated with or endorsed by Vimcal.
 
 You drag free times on a week grid, copy a short text plus a booking link, and send it. The other person opens `/meet/<id>`, picks a time, and gets a Google Calendar invite with a Meet link. No accounts, no third-party scheduling service: just a Next.js app, your Google Calendar, and a Vercel Blob store.
 
@@ -58,7 +58,7 @@ With a personal Gmail app that is not verified, Google shows a "Google hasn't ve
 
 ### 2a. Run it on Vercel (easiest)
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fpratyush-r8%2Fslots&env=SLOTS_OWNER_NAME,SLOTS_PASSWORD,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET&envDescription=Your%20name%2C%20a%20password%20for%20%2Fslots%2C%20and%20your%20Google%20OAuth%20client&envLink=https%3A%2F%2Fgithub.com%2Fpratyush-r8%2Fslots%23set-it-up&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fpratyush-r8%2FOpenVimcal&env=SLOTS_OWNER_NAME,SLOTS_PASSWORD,GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET&envDescription=Your%20name%2C%20a%20password%20for%20%2Fslots%2C%20and%20your%20Google%20OAuth%20client&envLink=https%3A%2F%2Fgithub.com%2Fpratyush-r8%2FOpenVimcal%23set-it-up&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
 
 The button copies this repo to your GitHub, asks for the settings below, and creates a private **Blob** store for your data. Doing it by hand instead: import the repo in Vercel, add a Blob store under Storage (it sets `BLOB_READ_WRITE_TOKEN`), and add the settings.
 
